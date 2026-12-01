@@ -138,6 +138,21 @@ function initSSE(res) {
   res.flushHeaders();
 }
 
+function classifyGeminiError(error) {
+  const status = error?.status || error?.code;
+  const msg = String(error?.message || '');
+  if (status === 429 || /429|quota|rate.?limit|resource.?exhausted/i.test(msg)) {
+    return 'Gemini API rate limit reached (free-tier quota). Please wait a few seconds and try again.';
+  }
+  if (status === 503 || /503|unavailable|overloaded/i.test(msg)) {
+    return 'Gemini service is temporarily busy. Please retry in a moment.';
+  }
+  if (status === 401 || status === 403 || /api.?key|permission|unauthorized/i.test(msg)) {
+    return 'Invalid or missing GEMINI_API_KEY on the server.';
+  }
+  return 'An error occurred while generating the response. Please try again.';
+}
+
 async function streamGeminiResponse(req, res, contents) {
   if (!ai) {
     res.write(
@@ -156,36 +171,48 @@ async function streamGeminiResponse(req, res, contents) {
     }
   });
 
-  try {
-    const responseStream = await ai.models.generateContentStream({
-      model: MODEL_NAME,
-      contents,
-      config: {
-        systemInstruction: SYSTEM_INSTRUCTION,
-      },
-    });
+  const maxAttempts = 2;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    let emittedAnyChunk = false;
+    try {
+      const responseStream = await ai.models.generateContentStream({
+        model: MODEL_NAME,
+        contents,
+        config: {
+          systemInstruction: SYSTEM_INSTRUCTION,
+          thinkingConfig: { thinkingBudget: 0 },
+        },
+      });
 
-    for await (const chunk of responseStream) {
-      if (aborted) break;
-      if (chunk.text) {
-        res.write(`data: ${JSON.stringify({ text: chunk.text })}\n\n`);
+      for await (const chunk of responseStream) {
+        if (aborted) break;
+        if (chunk.text) {
+          emittedAnyChunk = true;
+          res.write(`data: ${JSON.stringify({ text: chunk.text })}\n\n`);
+        }
       }
-    }
 
-    if (!aborted) {
-      res.write('data: [DONE]\n\n');
-      res.end();
-    }
-  } catch (error) {
-    console.error('Error generating content:', error);
-    if (!aborted) {
-      res.write(
-        `data: ${JSON.stringify({
-          error: 'An error occurred while generating the response. Please verify GEMINI_API_KEY and try again.',
-        })}\n\n`
-      );
-      res.write('data: [DONE]\n\n');
-      res.end();
+      if (!aborted) {
+        res.write('data: [DONE]\n\n');
+        res.end();
+      }
+      return;
+    } catch (error) {
+      const msg = String(error?.message || '');
+      const isTransient = error?.status === 429 || error?.status === 503 || /429|503|quota|rate.?limit|overloaded/i.test(msg);
+      console.error(`Error generating content (attempt ${attempt}):`, msg);
+
+      if (!aborted && !emittedAnyChunk && isTransient && attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 1500));
+        continue;
+      }
+
+      if (!aborted) {
+        res.write(`data: ${JSON.stringify({ error: classifyGeminiError(error) })}\n\n`);
+        res.write('data: [DONE]\n\n');
+        res.end();
+      }
+      return;
     }
   }
 }
@@ -252,7 +279,7 @@ app.post('/api/followup', async (req, res) => {
     return res.end();
   }
 
-  const clippedPrevious = previousOutput.slice(0, 6000);
+  const clippedPrevious = previousOutput.slice(0, 2500);
   const followupPrompt =
     `Context: The user previously submitted this ${language} code for analysis and now has a follow-up question STRICTLY about this code.\n` +
     `If the follow-up question is unrelated to programming or this code, refuse using the exact system error message.\n\n` +
