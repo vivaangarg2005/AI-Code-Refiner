@@ -132,8 +132,9 @@ function buildTaskPrompt(task, code, languageHint, targetLanguage) {
 
 function initSSE(res) {
   res.setHeader('Content-Type', 'text/event-stream');
-  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
   res.flushHeaders();
 }
 
@@ -149,8 +150,10 @@ async function streamGeminiResponse(req, res, contents) {
   }
 
   let aborted = false;
-  req.on('close', () => {
-    aborted = true;
+  res.on('close', () => {
+    if (!res.writableEnded) {
+      aborted = true;
+    }
   });
 
   try {
