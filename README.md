@@ -10,7 +10,7 @@
   <img src="https://img.shields.io/badge/AWS-Elastic_Beanstalk-FF9900?logo=amazon-aws&logoColor=white" alt="AWS Elastic Beanstalk" />
 </p>
 
-An intelligent, full-stack web application that explains, refactors, and debugs code in real-time. Built with a React 19 glassmorphic frontend and an Express backend integrated with Google Gemini (`gemini-2.5-flash`) via Server-Sent Events (SSE).
+An intelligent, full-stack AI coding workbench that analyzes, explains, refactors, debugs, tests, profiles, and translates source code in real time. Built with a React 19 split-pane frontend, a zero-token client-side static pre-analyzer, and an Express 5 backend integrated with Google Gemini (`gemini-2.5-flash`) via Server-Sent Events (SSE).
 
 🌐 **Live Demo:** [http://AI-Code-Refiner-env.eba-miqcxvnt.ap-south-1.elasticbeanstalk.com](http://AI-Code-Refiner-env.eba-miqcxvnt.ap-south-1.elasticbeanstalk.com)
 
@@ -25,9 +25,9 @@ An intelligent, full-stack web application that explains, refactors, and debugs 
 - [Project Structure](#project-structure)
 - [Getting Started](#getting-started)
   - [Prerequisites](#prerequisites)
-  - [Environment Setup](#1-environment-setup)
-  - [Running with Local Node.js](#2-running-with-local-nodejs)
-  - [Running with Docker](#3-running-with-docker)
+  - [1. Environment Setup](#1-environment-setup)
+  - [2. Running with Local Node.js](#2-running-with-local-nodejs)
+  - [3. Running with Docker](#3-running-with-docker)
 - [API Reference](#api-reference)
 - [Deployment on AWS Elastic Beanstalk](#deployment-on-aws-elastic-beanstalk)
 - [Security & Guardrails](#security--guardrails)
@@ -37,25 +37,39 @@ An intelligent, full-stack web application that explains, refactors, and debugs 
 
 ## 💡 Overview
 
-Developers and students frequently hit roadblocks when parsing complex algorithms, resolving subtle bugs, or discovering modern idioms to optimize existing code. 
+Developers and students frequently hit roadblocks when parsing complex algorithms, resolving subtle bugs, or optimizing existing code. General-purpose chatbots bury code inside narrow chat bubbles without static checks, visual diffs, or code-only guardrails.
 
-**AI Code Refiner** provides an instant, interactive workspace where users can paste arbitrary code snippets in any major programming language (Python, C++, JavaScript, TypeScript, Go, Java, Rust, etc.) and receive token-by-token streaming insights tailored to their goal.
+**AI Code Refiner** provides a zero-login, low-latency, split-pane workbench where users can paste or upload code in any major programming language (Python, JavaScript, TypeScript, C++, Java, Go, Rust, SQL, etc.) and receive instant static health metrics alongside token-by-token streamed AI insights.
 
 ---
 
 ## ✨ Key Features
 
-- ⚡ **Real-Time Token Streaming**: Streams responses via Server-Sent Events (SSE), eliminating long loading spinners and offering immediate feedback.
-- 🎯 **Multi-Task Operation**:
-  - **Explain Code**: Line-by-line breakdown and structural walkthrough of algorithms.
-  - **Refactor & Optimize**: Clean code principles, modern language syntax, and complexity optimizations.
-  - **Find Bugs**: Root-cause diagnostics for logical flaws, edge-case vulnerabilities, and syntax errors with recommended fixes.
-- 🎨 **Glassmorphism UI / UX**:
-  - Modern dark and light themes with auto-detection of OS color preferences.
-  - Draggable, resizable split-pane layout (20% to 80% custom width).
-  - Auto-scrolling output terminal with markdown formatting and code highlighting.
-- 🛡️ **Strict Code-Only Guardrails**: System instructions and prompt guardrails prevent prompt injection and politely reject off-topic non-coding queries.
-- 🐳 **Production Docker Container**: Production-ready image serving both the compiled React frontend and the Express backend on port `8080`.
+- 🎯 **6 Specialized AI Modes**:
+  - **Explain Code**: Step-by-step logic walkthrough and edge-case breakdown.
+  - **Refactor & Optimize**: Clean idioms, modularity improvements, and patchable code output.
+  - **Find Bugs & Security**: Root-cause bug/SAST diagnostics and fixed code.
+  - **Generate Unit Tests**: Idiomatic test suites (PyTest, Jest, JUnit, GoogleTest, Go, Rust).
+  - **Big-O Complexity Audit**: Current vs. optimal Time & Space complexity table and bottleneck analysis.
+  - **Convert Language**: Idiomatic translation into Python, JavaScript, TypeScript, C++, Java, Go, or Rust.
+- 🔍 **Zero-Token Client-Side Static Pre-Analyzer**:
+  - Runs instantaneously in the browser before any API call is made.
+  - Auto-detects language, calculates **LOC**, **Cyclomatic Complexity**, **Max Nesting Depth**, and a **Health Score (15–100)**.
+  - Flags static security risks (hardcoded secrets/API keys, `eval()`, `innerHTML` XSS, SQL string concatenation, unsafe C functions like `strcpy()`, `os.system()`, empty `catch {}`, legacy `var`).
+- 🔀 **Interactive Visual Diff & Patch Export**:
+  - Compares original vs. AI-proposed code line by line using Myers diff (`diff`), highlighting additions (`+`) and deletions (`-`).
+  - One-click **Apply to Editor**, **Download `.patch`**, and **Export `.md`** report.
+- ⚡ **Real-Time SSE Streaming & Telemetry**:
+  - Streams responses word-by-word via Server-Sent Events (`thinkingBudget: 0` for ~1–3s turnaround).
+  - Displays live **TTFT (Time-to-First-Token)**, elapsed time, and word count, with **Stop Generating** (`AbortController`) and automatic transient `429`/`503` retry.
+- 💬 **Contextual Follow-Up Q&A & Local History**:
+  - Ask follow-up questions about the submitted code (`POST /api/followup`) without losing context.
+  - Persists the last 20 analyses in browser `localStorage` via the **History Drawer** (zero database/login required).
+- 🎨 **Upgraded Code Workbench**:
+  - Synchronized line-number gutter, `Tab` 2-space indentation, `Ctrl/Cmd + Enter` shortcut, file upload, 4 sample presets, `highlight.js` syntax highlighting with per-block Copy buttons, Dark/Light themes, and a draggable `25%–75%` split-pane resizer.
+- 🛡️ **Dual-Layer Guardrails**:
+  - **Layer-1 Deterministic Pre-Filter** blocks oversized inputs (>25,000 chars), prompt-injection patterns, and non-code essays before calling Gemini (0 API tokens spent).
+  - **Layer-2 System Persona Isolation** enforces strict code-only responses at the model level.
 
 ---
 
@@ -66,19 +80,28 @@ sequenceDiagram
     autonumber
     actor User as Developer / Student
     participant Client as React 19 Frontend (Vite)
-    participant Server as Express Backend (Node.js)
+    participant Static as Static Pre-Analyzer (Browser)
+    participant Server as Express 5 Backend (Node.js)
     participant Gemini as Google Gemini API (gemini-2.5-flash)
 
-    User->>Client: Pastes code & selects task (Explain/Refactor/Bugs)
-    Client->>Server: POST /api/explain { code, task }
-    Note over Server: Validates input & applies strict guardrails
-    Server->>Gemini: ai.models.generateContentStream()
-    loop Streaming Chunks via SSE
-        Gemini-->>Server: Next token chunk
-        Server-->>Client: data: {"text": "..."}\n\n
-        Client-->>User: Renders Markdown & autoscrolls in real-time
+    User->>Client: Pastes/uploads code & selects mode
+    Client->>Static: analyzeCodeLocally(code) [0 tokens]
+    Static-->>Client: Language, LOC, Complexity, Health Score & Alerts
+    User->>Client: Clicks Run (or Ctrl+Enter)
+    Client->>Server: POST /api/explain { code, task, language, targetLanguage }
+    Server->>Server: Layer-1 Deterministic Guardrail Check
+    alt Invalid / Non-Code / Prompt Injection
+        Server-->>Client: data: {"error": "...", "guardrailBlocked": true}
+    else Valid Code
+        Server->>Gemini: ai.models.generateContentStream()
+        loop Streaming Chunks via SSE
+            Gemini-->>Server: Next token chunk
+            Server-->>Client: data: {"text": "..."}\n\n
+            Client-->>User: Renders Highlighted Markdown & updates TTFT
+        end
+        Server-->>Client: data: [DONE]\n\n
+        Client-->>User: Unlocks Visual Diff, Follow-Up Q&A & saves History
     end
-    Server-->>Client: data: [DONE]\n\n
 ```
 
 ---
@@ -88,8 +111,9 @@ sequenceDiagram
 ### Frontend
 - **Framework:** [React 19.2](https://react.dev/)
 - **Build Tool:** [Vite 8.1](https://vitejs.dev/)
-- **Markdown Parser:** [markdown-it](https://github.com/markdown-it/markdown-it)
-- **Styling:** Vanilla CSS with custom glassmorphism design tokens & CSS variables
+- **Markdown & Highlighting:** [markdown-it](https://github.com/markdown-it/markdown-it), [highlight.js](https://highlightjs.org/)
+- **Diff Engine & Icons:** [diff](https://github.com/kpdecker/jsdiff), [lucide-react](https://lucide.dev/)
+- **Styling:** Vanilla CSS with custom Dark/Light theme variables
 - **Linter:** [Oxlint](https://oxc.rs/)
 
 ### Backend
@@ -97,7 +121,7 @@ sequenceDiagram
 - **Web Framework:** [Express 5.2](https://expressjs.com/)
 - **AI SDK:** [@google/genai](https://www.npmjs.com/package/@google/genai) (`gemini-2.5-flash`)
 - **Communication:** Server-Sent Events (SSE) streaming protocol
-- **Middleware:** `cors`, `dotenv`, `express.json()`
+- **Middleware:** `cors`, `dotenv`, `express.json({ limit: '200kb' })`
 
 ### DevOps & Cloud
 - **Containerization:** Docker (`node:18-alpine`)
@@ -107,28 +131,32 @@ sequenceDiagram
 
 ## 📂 Project Structure
 
-```
+```text
 AI-Code-Refiner/
 ├── backend/
-│   ├── .env                  # Environment variables (GEMINI_API_KEY, PORT)
-│   ├── package.json          # Express dependencies (@google/genai, cors, dotenv)
-│   └── server.js             # Express API server, SSE streaming, static file serving
+│   ├── .env                          # Environment variables (GEMINI_API_KEY, PORT)
+│   ├── package.json                  # Express dependencies (@google/genai, cors, dotenv)
+│   └── server.js                     # Express API, Layer-1 guardrail, SSE streaming & static serving
 ├── frontend/
-│   ├── dist/                 # Pre-built production assets
-│   ├── public/               # Public assets & icons
+│   ├── dist/                         # Pre-built production assets
+│   ├── public/                       # Public assets & icons
 │   ├── src/
-│   │   ├── App.jsx           # Core application layout, split-pane & SSE stream reader
-│   │   ├── App.css           # Component styles
-│   │   ├── index.css         # Design system tokens, glassmorphism & themes
-│   │   └── main.jsx          # React DOM entry point
-│   ├── package.json          # React & Vite dependencies
-│   ├── vite.config.js        # Vite configuration (proxies /api to backend :8080)
-│   └── README.md             # Frontend-specific documentation
-├── Dockerfile                # Production container specification
-├── .dockerignore             # Docker build ignores
-├── concept_note.md           # Project concept & requirements document
-├── project_report.md         # Comprehensive project report
-└── README.md                 # Root project documentation
+│   │   ├── components/
+│   │   │   ├── ArchitectureModal.jsx # 4-stage pipeline & live /api/health modal
+│   │   │   ├── DiffViewer.jsx        # Myers line-diff viewer, Apply & .patch export
+│   │   │   └── HistoryDrawer.jsx     # localStorage history drawer (last 20 runs)
+│   │   ├── utils/
+│   │   │   ├── samples.js            # Sample presets, 6 task options & target languages
+│   │   │   └── staticAnalyzer.js     # Zero-AI language detection, metrics & SAST rules
+│   │   ├── App.jsx                   # Core split-pane workbench & SSE stream reader
+│   │   ├── index.css                 # Design tokens, Dark/Light themes & component styles
+│   │   └── main.jsx                  # React DOM entry point
+│   ├── package.json                  # React, Vite & UI dependencies
+│   └── vite.config.js                # Vite config (proxies /api to backend :8080)
+├── Dockerfile                        # Production container specification
+├── .dockerignore                     # Docker build ignores
+├── COMPETITIVE_ANALYSIS_AND_ROADMAP.md
+└── README.md                         # Root project documentation
 ```
 
 ---
@@ -154,7 +182,7 @@ PORT=8080
 ```
 
 > [!IMPORTANT]
-> The default backend port is `8080`. Vite's development proxy in `frontend/vite.config.js` is pre-configured to forward API requests to `http://localhost:8080`.
+> The default backend port is `8080`. Vite's development proxy in `frontend/vite.config.js` is pre-configured to forward `/api` requests to `http://localhost:8080`.
 
 ---
 
@@ -204,43 +232,32 @@ Visit **`http://localhost:8080`** to access the complete application.
 
 ## 📡 API Reference
 
+### `GET /api/health`
+Returns server status, active model (`gemini-2.5-flash`), API key configuration boolean, supported tasks, and active guardrails.
+
 ### `POST /api/explain`
-Receives code and analysis task, streaming back formatted markdown chunks via Server-Sent Events.
-
-#### Request Headers
-```http
-Content-Type: application/json
-```
-
-#### Request Body
-```json
-{
-  "code": "def fib(n):\n    return n if n <= 1 else fib(n-1) + fib(n-2)",
-  "task": "refactor"
-}
-```
+Receives code and analysis task, validates via Layer-1 Guardrail, and streams formatted Markdown chunks via Server-Sent Events (`text/event-stream`).
 
 | Parameter | Type | Required | Values / Description |
 | :--- | :--- | :--- | :--- |
-| `code` | `string` | **Yes** | The source code to analyze |
-| `task` | `string` | No | `"explain"` (default), `"refactor"`, or `"bugs"` |
+| `code` | `string` | **Yes** | The source code to analyze (max 25,000 chars) |
+| `task` | `string` | No | `"explain"` (default), `"refactor"`, `"bugs"`, `"tests"`, `"complexity"`, `"convert"` |
+| `language` | `string` | No | Detected or selected language hint (e.g. `"python"`) |
+| `targetLanguage` | `string` | No | Target language when `task === "convert"` (e.g. `"Python"`, `"C++"`) |
 
-#### Streaming Response format (`text/event-stream`)
-```text
-data: {"text": "### Optimizing Fibonacci\n"}
+### `POST /api/followup`
+Streams a contextual follow-up answer (`text/event-stream`) scoped strictly to the submitted code and previous analysis.
 
-data: {"text": "The recursive approach has $O(2^n)$ time complexity..."}
-
-data: [DONE]
-```
+| Parameter | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `code` | `string` | **Yes** | Original source code |
+| `previousOutput` | `string` | No | Previous AI analysis text (clipped to 2,500 chars) |
+| `question` | `string` | **Yes** | Follow-up question about the code |
+| `language` | `string` | No | Detected language hint |
 
 ---
 
 ## ☁️ Deployment on AWS Elastic Beanstalk
-
-The application is deployed on AWS Elastic Beanstalk using single-container Docker.
-
-### Step-by-Step Deployment:
 
 1. **Build the Frontend Assets:**
    ```bash
@@ -248,36 +265,20 @@ The application is deployed on AWS Elastic Beanstalk using single-container Dock
    npm run build
    cd ..
    ```
-
 2. **Package Deployment Artifacts:**
-   Create a zip bundle containing only the production assets:
    ```bash
    tar.exe -a -c -f project.zip Dockerfile .dockerignore backend/server.js backend/package.json backend/package-lock.json frontend/dist
    ```
-
 3. **Deploy to AWS Elastic Beanstalk:**
-   - Go to the **AWS Elastic Beanstalk Console**.
-   - Create a new application and environment:
-     - **Platform:** `Docker` (running on Amazon Linux 2023)
-     - **Application code:** Choose *Upload your code* and upload `project.zip`.
-   - **Environment Properties:**
-     - Under *Configuration > Updates, monitoring, and routing*, add:
-       - `GEMINI_API_KEY` = `<your_api_key>`
-       - `PORT` = `8080`
-   - **IAM Instance Profile:**
-     Ensure your EC2 role has standard Elastic Beanstalk policies attached:
-     - `AWSElasticBeanstalkWebTier`
-     - `AWSElasticBeanstalkWorkerTier`
-     - `AWSElasticBeanstalkMulticontainerDocker`
-   - Click **Deploy**.
+   Upload `project.zip` to the **Docker (Amazon Linux 2023)** environment (`AI-Code-Refiner-env` in `ap-south-1`) with `GEMINI_API_KEY` and `PORT=8080` configured in Environment Properties.
 
 ---
 
 ## 🛡️ Security & Guardrails
 
-- **Key Isolation**: The Gemini API key remains strictly on the backend (`.env` or AWS environment variable) and is never exposed to the client bundle.
-- **Strict Guardrail Prompting**: A system instruction ensures the AI operates strictly as a coding engine. Queries attempting to generate non-programming essays or off-topic content return a standardized refusal:
-  > *"⚠️ **Error:** I am an AI Code Refiner. I can only analyze and process programming code. Please provide a valid code snippet."*
+- **Key Isolation**: `GEMINI_API_KEY` remains strictly on the backend (`.env` or AWS environment variables) and is never exposed to the client bundle.
+- **Layer-1 Deterministic Pre-Filter**: Blocks empty/oversized payloads, prompt-injection attempts, and non-code natural language essays before calling Gemini (0 tokens spent).
+- **Layer-2 System Persona Isolation**: Enforces strict code-only responses at the Gemini model level.
 
 ---
 
